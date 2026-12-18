@@ -39,7 +39,7 @@ jobs:
             --notes "Nix package of [M-Flasher ${version}](https://github.com/jvitkauskas/m-flasher/releases/tag/${tag}).
 
           \`\`\`
-          nix run --impure github:${GITHUB_REPOSITORY}/${tag}   # NIXPKGS_ALLOW_UNFREE=1
+          nix run github:${GITHUB_REPOSITORY}/${tag}
           \`\`\`
 
           Use \`github:${GITHUB_REPOSITORY}/${tag}\` as the flake input to pin this version."

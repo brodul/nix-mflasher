@@ -7,11 +7,7 @@
     { self, nixpkgs }:
     let
       system = "x86_64-linux";
-      # M-Flasher is closed-source, so it needs allowUnfree.
-      pkgs = import nixpkgs {
-        inherit system;
-        config.allowUnfree = true;
-      };
+      pkgs = nixpkgs.legacyPackages.${system};
     in
     {
       packages.${system} = rec {
@@ -63,7 +59,6 @@
                 modules = [
                   self.nixosModules.default
                   {
-                    nixpkgs.config.allowUnfree = true;
                     boot.loader.grub.enable = false;
                     fileSystems."/" = {
                       device = "none";

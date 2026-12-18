@@ -1,5 +1,5 @@
 # M-Flasher (https://github.com/jvitkauskas/m-flasher): firmware backup/restore/flash
-# for the M-VAVE FM-1 and SMK-37 Pro/Elite. Closed-source, not in nixpkgs, so this
+# for the M-VAVE FM-1 and SMK-37 Pro/Elite. MIT-licensed upstream (the bundled bootloader/loader files are MIT too, see data/NOTICE.md), not in nixpkgs, so this
 # patches the upstream release tarball (links only libc/libgcc; the GUI libraries are dlopen'ed).
 # To update: bump version, take the sha256 digest of the linux-x86_64 asset from
 # the GitHub release API, convert to SRI.
@@ -54,6 +54,7 @@ stdenv.mkDerivation rec {
   installPhase = ''
     runHook preInstall
     install -Dm755 m-flasher $out/bin/m-flasher
+    install -Dm444 LICENSE $out/share/licenses/m-flasher/LICENSE
     install -Dm444 70-m-flasher.rules $out/lib/udev/rules.d/70-m-flasher.rules
     install -Dm444 m-flasher.png $out/share/icons/hicolor/256x256/apps/m-flasher.png
     install -Dm444 /dev/stdin $out/share/applications/m-flasher.desktop <<DESKTOP
@@ -71,7 +72,8 @@ stdenv.mkDerivation rec {
   meta = {
     description = "Firmware flasher for the M-VAVE FM-1 and SMK-37 Pro/Elite";
     homepage = "https://github.com/jvitkauskas/m-flasher";
-    license = lib.licenses.unfree;
+    license = lib.licenses.mit;
+    sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
     platforms = [ "x86_64-linux" ];
     mainProgram = "m-flasher";
   };

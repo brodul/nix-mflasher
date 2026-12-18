@@ -3,16 +3,16 @@
 Nix package and NixOS module for [M-Flasher](https://github.com/jvitkauskas/m-flasher),
 the firmware backup/restore/flash tool for the M-VAVE FM-1 and SMK-37 Pro/Elite.
 
-M-Flasher is closed-source and not in nixpkgs. This repo patches the upstream Linux x86_64
-release tarball (`autoPatchelfHook`; the GUI libraries are `dlopen`ed, so they are listed as
-`runtimeDependencies`). The package is unfree: set `nixpkgs.config.allowUnfree = true`.
+M-Flasher (MIT) is not in nixpkgs. This repo packages the prebuilt the upstream Linux x86_64
+release tarball (not built from source; `autoPatchelfHook`; the GUI libraries are `dlopen`ed, so they are listed as
+`runtimeDependencies`).
 
 ## Use
 
 Try it:
 
 ```
-NIXPKGS_ALLOW_UNFREE=1 nix run --impure github:brodul/nix-mflasher
+nix run github:brodul/nix-mflasher
 ```
 
 NixOS (installs the package, its udev rule so you do not need root, and the `sg` kernel module):
@@ -23,7 +23,7 @@ NixOS (installs the package, its udev rule so you do not need root, and the `sg`
   # ...
   modules = [
     nix-mflasher.nixosModules.default
-    { programs.m-flasher.enable = true; nixpkgs.config.allowUnfree = true; }
+    { programs.m-flasher.enable = true; }
   ];
 }
 ```

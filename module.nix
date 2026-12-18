@@ -15,7 +15,7 @@ in
     package = lib.mkOption {
       type = lib.types.package;
       default = package;
-      description = "The m-flasher package (unfree: needs nixpkgs.config.allowUnfree).";
+      description = "The m-flasher package.";
     };
   };
 
