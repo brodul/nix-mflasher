@@ -3,9 +3,8 @@
 Nix package and NixOS module for [M-Flasher](https://github.com/jvitkauskas/m-flasher),
 the firmware backup/restore/flash tool for the M-VAVE FM-1 and SMK-37 Pro/Elite.
 
-M-Flasher (MIT) is not in nixpkgs. This repo packages the prebuilt the upstream Linux x86_64
-release tarball (not built from source; `autoPatchelfHook`; the GUI libraries are `dlopen`ed, so they are listed as
-`runtimeDependencies`).
+M-Flasher (MIT) is not in nixpkgs. This repo builds it from source with `rustPlatform`
+(upstream tests run in the build). The GUI libraries are `dlopen`ed, so they are added to the RPATH by hand.
 
 ## Use
 
@@ -53,4 +52,4 @@ Talking to a real unit is not tested in CI.
 
 ## Manual update
 
-Bump `version` in `package.nix`, run `scripts/update-hash.sh`.
+Bump `version` in `package.nix`, run `scripts/update-hash.sh` (source hash + `cargoHash`).
