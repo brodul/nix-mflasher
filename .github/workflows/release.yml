@@ -1,0 +1,46 @@
+# Tag + GitHub release for the upstream version packaged in package.nix (vX.Y.Z), once.
+# Runs on every push to main, and is called by renovate.yml after it merges a bump (merges
+# done with GITHUB_TOKEN trigger no push workflows).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Release the packaged version if it has no release yet
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^  version = "([^"]+)";/\1/p' package.nix)
+          tag="v${version}"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag already released" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
+            --title "M-Flasher ${version}" \
+            --notes "Nix package of [M-Flasher ${version}](https://github.com/jvitkauskas/m-flasher/releases/tag/${tag}).
+
+          \`\`\`
+          nix run --impure github:${GITHUB_REPOSITORY}/${tag}   # NIXPKGS_ALLOW_UNFREE=1
+          \`\`\`
+
+          Use \`github:${GITHUB_REPOSITORY}/${tag}\` as the flake input to pin this version."
+          echo "Released $tag" >> "$GITHUB_STEP_SUMMARY"

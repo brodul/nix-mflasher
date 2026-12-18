@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Only job: bump `version` in package.nix when jvitkauskas/m-flasher publishes a release. Run by .github/workflows/renovate.yml, which then refreshes the hash, checks and merges it.",
+  "enabledManagers": ["custom.regex"],
+  "dependencyDashboard": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "package.nix: `# renovate: datasource=... depName=...` above a `version = \"x\";` line",
+      "managerFilePatterns": ["/^package\\.nix$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\s+version = \"(?<currentValue>[^\"]+)\";"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDatasources": ["github-releases"],
+      "extractVersion": "^v(?<version>.+)$",
+      "commitMessageTopic": "M-Flasher",
+      "rebaseWhen": "behind-base-branch"
+    }
+  ],
+  "vulnerabilityAlerts": { "enabled": false }
+}

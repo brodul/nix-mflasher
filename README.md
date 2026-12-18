@@ -38,8 +38,19 @@ Then replug the unit, put it in download mode (hold REC while switching on, or
 - `package`: builds and runs `m-flasher --help`.
 - `gui-libraries`: the Wayland/X11/GL/xkbcommon/dbus libraries are in the RPATH (without them the window fails with "The wayland library could not be loaded").
 - `module`: the NixOS module evaluates, ships the udev rule and loads `sg`.
+- `cli`: with no unit attached the CLI refuses cleanly (usage error, `SG_IO failed`) instead of crashing.
 
-## Update
+Talking to a real unit is not tested in CI.
 
-Bump `version` in `package.nix` and replace `hash` with the SRI of the new
-`m-flasher-<version>-linux-x86_64.tar.gz` (`nix-prefetch-url` then `nix hash convert`).
+## Upstream updates and releases
+
+- `renovate.yml` (daily) runs Renovate, which opens a PR bumping `version` in `package.nix` when
+  jvitkauskas/m-flasher publishes a release. The same workflow then refreshes the hash
+  (`scripts/update-hash.sh`), runs the flake checks on that commit, merges it and calls `release.yml`.
+  Set a `RENOVATE_TOKEN` secret (fine-grained PAT) if you want CI to run on the PR as well.
+- `release.yml` tags and publishes a GitHub release `vX.Y.Z` for the packaged upstream version
+  if it has none yet. Pin a version with `github:brodul/nix-mflasher/v0.12.1`.
+
+## Manual update
+
+Bump `version` in `package.nix`, run `scripts/update-hash.sh`.

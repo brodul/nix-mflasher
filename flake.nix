@@ -33,6 +33,16 @@
           '';
         });
 
+        # No unit attached: the CLI must refuse cleanly (exit 1 + a message), not crash.
+        cli = pkgs.runCommand "m-flasher-cli" { } ''
+          m=${self.packages.${system}.m-flasher}/bin/m-flasher
+          res=$($m bogus 2>&1) && { echo "bogus command succeeded"; exit 1; }
+          echo "$res" | grep -q '^Refused: usage: m-flasher' || { echo "$res"; exit 1; }
+          res=$($m info --device /dev/null 2>&1) && { echo "info on /dev/null succeeded"; exit 1; }
+          echo "$res" | grep -q 'SG_IO failed' || { echo "$res"; exit 1; }
+          touch $out
+        '';
+
         # The GUI libraries are dlopen'ed, so they are not DT_NEEDED: they must be in the RPATH.
         gui-libraries =
           pkgs.runCommand "m-flasher-gui-libraries" { nativeBuildInputs = [ pkgs.patchelf ]; }

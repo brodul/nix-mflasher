@@ -24,6 +24,7 @@
 }:
 stdenv.mkDerivation rec {
   pname = "m-flasher";
+  # renovate: datasource=github-releases depName=jvitkauskas/m-flasher
   version = "0.12.1";
 
   src = fetchurl {

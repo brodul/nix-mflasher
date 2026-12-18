@@ -1,0 +1,129 @@
+# Self-hosted Renovate: opens a PR bumping `version` in package.nix when jvitkauskas/m-flasher
+# publishes a release (config: .github/renovate.json). Runs with GITHUB_TOKEN unless a
+# RENOVATE_TOKEN secret (fine-grained PAT: contents, pull requests, issues = read/write) is set.
+# PRs opened with GITHUB_TOKEN trigger no CI, so the follow-up jobs here do what CI would:
+# refresh the hash, run the flake checks on that exact commit, merge, then release.
+name: Renovate
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: renovatebot/github-action@v48.0.0
+        with:
+          token: ${{ secrets.RENOVATE_TOKEN || secrets.GITHUB_TOKEN }}
+          renovate-version: "45"
+          configurationFile: .github/renovate.json
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          RENOVATE_PLATFORM_COMMIT: enabled
+          RENOVATE_GIT_AUTHOR: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+
+  # Renovate only bumps `version`; the tarball hash has to be recomputed. Then the same checks
+  # as ci.yml run on the result, and only a passing commit is merged.
+  update-and-merge:
+    needs: renovate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+    steps:
+      - name: Find the open Renovate PR
+        id: pr
+        run: |
+          set -euo pipefail
+          prs=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --json number,headRefName,author,isCrossRepository)
+          pr=$(jq -r '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("renovate/")) and .author.login == "app/github-actions")][0] // empty' <<<"$prs")
+          if [ -z "$pr" ]; then
+            echo "No open Renovate PR, nothing to do" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "number=$(jq -r .number <<<"$pr")" >> "$GITHUB_OUTPUT"
+          echo "branch=$(jq -r .headRefName <<<"$pr")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.pr.outputs.number
+        with:
+          ref: ${{ steps.pr.outputs.branch }}
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v31
+        if: steps.pr.outputs.number
+
+      - name: PR changes package.nix only
+        if: steps.pr.outputs.number
+        env:
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-only "origin/$BASE"...HEAD)
+          if [ "$changed" != "package.nix" ]; then
+            echo "::error::Renovate PR changes more than package.nix: ${changed//$'\n'/ }"
+            exit 1
+          fi
+
+      - name: Refresh the hash
+        if: steps.pr.outputs.number
+        run: |
+          set -euo pipefail
+          scripts/update-hash.sh
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "package.nix: refresh hash for the new M-Flasher release"
+            git push
+          fi
+
+      - name: Flake checks on the exact commit
+        if: steps.pr.outputs.number
+        run: |
+          nix flake check --print-build-logs
+          nix build
+          ./result/bin/m-flasher --help
+
+      - name: Merge
+        id: merge
+        if: steps.pr.outputs.number
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+          BRANCH: ${{ steps.pr.outputs.branch }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "Checks pass on ${sha::7}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Auto-merging."
+          gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --rebase --match-head-commit "$sha"
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: update-and-merge
+    if: needs.update-and-merge.outputs.merged == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
