@@ -2,7 +2,9 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Only job: bump `version` in package.nix when jvitkauskas/m-flasher publishes a release. Run by .github/workflows/renovate.yml, which then refreshes the hash, checks and merges it.",
   "enabledManagers": ["custom.regex"],
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "customManagers": [
     {
       "customType": "regex",
