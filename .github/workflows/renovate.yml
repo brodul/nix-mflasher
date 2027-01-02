@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           prs=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --json number,headRefName,author,isCrossRepository)
-          pr=$(jq -r '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("renovate/")) and .author.login == "app/github-actions")][0] // empty' <<<"$prs")
+          pr=$(jq -r '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("renovate/jvitkauskas-m-flasher-")) and .author.login == "app/github-actions")][0] // empty' <<<"$prs")
           if [ -z "$pr" ]; then
             echo "No open Renovate PR, nothing to do" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
