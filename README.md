@@ -3,10 +3,12 @@
 Nix package, NixOS module and Flatpak for [M-Flasher](https://github.com/jvitkauskas/m-flasher),
 the firmware backup/restore/flash tool for the M-VAVE FM-1 and SMK-37 Pro/Elite.
 
-M-Flasher (MIT) is not in nixpkgs. This repo builds it from source with `rustPlatform`
-(upstream tests run in the build). The GUI libraries are `dlopen`ed, so they are added to the RPATH by hand.
+M-Flasher (MIT) is not in nixpkgs. This repo builds it from source with Nix.
 
-## Use
+- **With Nix or on NixOS:** use the [flake](#nix).
+- **On other x86_64 Linux:** install the [Flatpak](#flatpak) from the latest release.
+
+## Nix
 
 Try it:
 
@@ -27,8 +29,8 @@ NixOS (installs the package, its udev rule so you do not need root, and the `sg`
 }
 ```
 
-Then replug the unit, put it in download mode (hold REC while switching on, or
-`m-flasher download-mode`) and start with "Back up the whole flash".
+Then replug the unit. Pin a version with `github:brodul/nix-mflasher/vX.Y.Z` (see
+[releases](https://github.com/brodul/nix-mflasher/releases)).
 
 ## Flatpak
 
@@ -55,7 +57,7 @@ echo sg | sudo tee /etc/modules-load.d/m-flasher.conf
 sudo modprobe sg
 ```
 
-Then replug the unit. (On NixOS use the module above, which does both.)
+Then replug the unit. (On NixOS use the [module](#nix), which does both.)
 
 Permissions: the display, `~/Documents/M-Flasher` (automatic backups go to `backups` in there)
 and all devices, because Flatpak has nothing narrower for `/dev/sg*`. No network, no other files:
@@ -63,8 +65,16 @@ keep backups and firmware packages for the command line in `~/Documents/M-Flashe
 "Save full backup" belongs there too: it writes a `.json` next to the `.bin`, and elsewhere the
 sandbox only gets access to the one file you picked.
 
-The bundle is the Nix-built binary, retargeted to that runtime (`flatpak.nix`). Build it yourself with
-`nix build .#flatpak`, which makes `result/m-flasher-x86_64.flatpak`.
+## First backup
+
+Put the unit in download mode (hold REC while switching on, or run `download-mode` from the command
+line) and start with "Back up the whole flash".
+
+## How it is built
+
+The Nix package uses `rustPlatform` and runs upstream's tests. The GUI libraries are `dlopen`ed, so
+they are added to the RPATH by hand. The Flatpak is the same binary retargeted to the Flatpak runtime
+(`flatpak.nix`): `nix build .#flatpak` makes `result/m-flasher-x86_64.flatpak`.
 
 ## CI
 
@@ -90,7 +100,7 @@ Talking to a real unit is not tested in CI.
   calls `release.yml`.
   Set a `RENOVATE_TOKEN` secret (fine-grained PAT) if you want CI to run on the PR as well.
 - `release.yml` tags and publishes a GitHub release `vX.Y.Z` for the packaged upstream version
-  if it has none yet, and attaches the Flatpak bundle if it is missing. Pin a version with `github:brodul/nix-mflasher/v0.12.1`.
+  if it has none yet, and attaches the Flatpak bundle if it is missing. Older releases are not backfilled.
 
 ## Manual update
 
