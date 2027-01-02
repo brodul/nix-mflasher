@@ -50,6 +50,31 @@
               touch $out
             '';
 
+        # flatpak/sources.json is what sources.nix generates for the version in package.nix.
+        # The commit and its date are not derivable from `src`; flatpak-builder checks that
+        # the commit is the tag's.
+        flatpak-sources =
+          let
+            inherit (self.packages.${system}.m-flasher) src version;
+            committed = builtins.fromJSON (builtins.readFile ./flatpak/sources.json);
+            timestamp = builtins.match ".* timestamp=\"([0-9]+)\".*" (builtins.elemAt committed 1).contents;
+            expected = import ./flatpak/sources.nix {
+              inherit version;
+              rev = (builtins.head committed).commit;
+              timestamp = builtins.head timestamp;
+              cargoLock = builtins.readFile "${src}/Cargo.lock";
+            };
+          in
+          pkgs.runCommand "m-flasher-flatpak-sources" { } (
+            if committed == expected then
+              "touch $out"
+            else
+              ''
+                echo "flatpak/sources.json does not match package.nix ${version}: run scripts/update-hash.sh"
+                exit 1
+              ''
+          );
+
         # The module evaluates and wires the udev rule and the sg module.
         module =
           let

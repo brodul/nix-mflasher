@@ -7,6 +7,7 @@ on:
   schedule:
     # Weekly: catch nixpkgs changes (or a removed upstream release asset) breaking the build.
     - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,10 +21,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v31
-      # package (builds + starts), cli (refuses cleanly without a unit), gui-libraries (RPATH), module (udev rule + sg).
+      # package (builds + starts), cli (refuses cleanly without a unit), gui-libraries (RPATH), module (udev rule + sg),
+      # flatpak-sources (sources.json follows package.nix).
       - run: nix flake check --print-build-logs
       - run: nix build --print-build-logs
       - name: Binary starts
         run: ./result/bin/m-flasher --help
       - name: Formatting
-        run: nix fmt -- --check flake.nix package.nix module.nix
+        run: nix fmt -- --check flake.nix package.nix module.nix flatpak/sources.nix
+
+  # Builds the bundle, then installs and starts it on a fresh runner.
+  flatpak:
+    uses: ./.github/workflows/flatpak.yml

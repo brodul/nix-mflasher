@@ -1,0 +1,44 @@
+# Flatpak of M-Flasher, built from source without network. Build: scripts/build-flatpak.sh.
+# No version here: it comes with sources.json, which scripts/update-hash.sh generates from the
+# `version` in package.nix.
+id: io.github.jvitkauskas.m-flasher
+branch: stable
+runtime: org.freedesktop.Platform
+runtime-version: "26.08"
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: m-flasher
+
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  # The unit in download mode is a SCSI generic node (/dev/sgN), and flatpak has no narrower
+  # permission for those. Also covers the GPU and /dev/snd (download mode over USB MIDI).
+  - --device=all
+  # Automatic backups, made before every write, go to $HOME/Documents/M-Flasher: the literal
+  # path, so not xdg-documents. Without this they would vanish with the sandbox. Other files
+  # are opened through the file chooser portal.
+  - --filesystem=~/Documents/M-Flasher:create
+
+modules:
+  - name: m-flasher
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/m-flasher/cargo
+        CARGO_NET_OFFLINE: "true"
+    build-commands:
+      # Upstream's unit tests run in the Nix build.
+      - cargo build --release --locked --offline
+      - install -Dm755 target/release/m-flasher /app/bin/m-flasher
+      - install -Dm644 linux/m-flasher.png /app/share/icons/hicolor/256x256/apps/$FLATPAK_ID.png
+      - install -Dm644 linux/package/$FLATPAK_ID.desktop -t /app/share/applications
+      # Upstream's own packages add the release entry at build time too.
+      - sed -i '/<content_rating/r releases.xml' linux/package/$FLATPAK_ID.metainfo.xml
+      - install -Dm644 linux/package/$FLATPAK_ID.metainfo.xml -t /app/share/metainfo
+      # Not active from in here: for the user to copy to the host (see README.md).
+      - install -Dm644 linux/70-m-flasher.rules -t /app/share/m-flasher
+    sources:
+      - sources.json

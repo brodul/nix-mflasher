@@ -1,7 +1,8 @@
 # M-Flasher (https://github.com/jvitkauskas/m-flasher, MIT): firmware backup/restore/flash
 # for the M-VAVE FM-1 and SMK-37 Pro/Elite, built from source. Not in nixpkgs.
 # The bundled bootloader/loader files are MIT too (data/NOTICE.md).
-# To update: bump version and run scripts/update-hash.sh (src hash + cargoHash).
+# To update: bump version and run scripts/update-hash.sh (src hash, cargoHash and
+# the Flatpak sources).
 #
 # Also ships the upstream udev rule (uaccess for the unit in JieLi download mode),
 # so list the package in services.udev.packages. The CLI/GUI talks SCSI generic:

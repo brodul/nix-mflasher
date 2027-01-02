@@ -1,4 +1,5 @@
-# Tag + GitHub release for the upstream version packaged in package.nix (vX.Y.Z), once.
+# Tag + GitHub release for the upstream version packaged in package.nix (vX.Y.Z), with the
+# Flatpak bundle attached. Creates whatever is missing: the release, the bundle, or nothing.
 # Runs on every push to main, and is called by renovate.yml after it merges a bump (merges
 # done with GITHUB_TOKEN trigger no push workflows).
 name: Release
@@ -11,12 +12,20 @@ on:
 
 permissions: {}
 
+env:
+  BUNDLE: m-flasher-x86_64.flatpak
+
 jobs:
-  release:
+  # What is missing, and the one commit all later jobs use.
+  plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      needed: ${{ steps.plan.outputs.needed }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -24,23 +33,71 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-
-      - name: Release the packaged version if it has no release yet
+      - name: Does the packaged version have a release with the bundle?
+        id: plan
         run: |
           set -euo pipefail
           version=$(sed -nE 's/^  version = "([^"]+)";/\1/p' package.nix)
-          tag="v${version}"
-          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$tag already released" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
+          needed=true
+          if assets=$(gh release view "v$version" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name') &&
+            grep -qxF "$BUNDLE" <<<"$assets"; then
+            needed=false
+            echo "v$version already released with $BUNDLE" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
-            --title "M-Flasher ${version}" \
-            --notes "Nix package of [M-Flasher ${version}](https://github.com/jvitkauskas/m-flasher/releases/tag/${tag}).
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "version=$version"
+            echo "needed=$needed"
+          } >> "$GITHUB_OUTPUT"
+
+  flatpak:
+    needs: plan
+    if: needs.plan.outputs.needed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/flatpak.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+
+  # The only job that may write. It runs nothing from the repo or from upstream.
+  publish:
+    needs: [plan, flatpak]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Two pushes in a row must not both create the release.
+    concurrency:
+      group: release-publish
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: flatpak
+
+      - name: Create the release if there is none, attach the bundle if it is missing
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$SHA" \
+              --title "M-Flasher ${VERSION}" \
+              --notes "Nix package and Flatpak of [M-Flasher ${VERSION}](https://github.com/jvitkauskas/m-flasher/releases/tag/${tag}).
 
           \`\`\`
           nix run github:${GITHUB_REPOSITORY}/${tag}
           \`\`\`
 
-          Use \`github:${GITHUB_REPOSITORY}/${tag}\` as the flake input to pin this version."
-          echo "Released $tag" >> "$GITHUB_STEP_SUMMARY"
+          Use \`github:${GITHUB_REPOSITORY}/${tag}\` as the flake input to pin this version.
+
+          Flatpak: download \`${BUNDLE}\` below, then \`flatpak install --user ./${BUNDLE}\`. It needs a udev rule on the host, see the [README](https://github.com/${GITHUB_REPOSITORY}#flatpak)."
+            echo "Released $tag" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          assets=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if ! grep -qxF "$BUNDLE" <<<"$assets"; then
+            gh release upload "$tag" "$BUNDLE" -R "$GITHUB_REPOSITORY"
+            echo "Attached $BUNDLE to $tag" >> "$GITHUB_STEP_SUMMARY"
+          fi

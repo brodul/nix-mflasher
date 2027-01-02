@@ -2,7 +2,8 @@
 # publishes a release (config: .github/renovate.json). Runs with GITHUB_TOKEN unless a
 # RENOVATE_TOKEN secret (fine-grained PAT: contents, pull requests, issues = read/write) is set.
 # PRs opened with GITHUB_TOKEN trigger no CI, so the follow-up jobs here do what CI would:
-# refresh the hash, run the flake checks on that exact commit, merge, then release.
+# refresh the hashes and the Flatpak sources, run the flake checks and the Flatpak test on that
+# exact commit, merge, then release.
 name: Renovate
 
 on:
@@ -40,19 +41,22 @@ jobs:
           RENOVATE_PLATFORM_COMMIT: enabled
           RENOVATE_GIT_AUTHOR: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
 
-  # Renovate only bumps `version`; the tarball hash has to be recomputed. Then the same checks
-  # as ci.yml run on the result, and only a passing commit is merged.
-  update-and-merge:
+  # Renovate only bumps `version`; the hashes and flatpak/sources.json have to be regenerated.
+  # Then the same checks as ci.yml run on the result, and only a passing commit is merged.
+  update:
     needs: renovate
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: write
-      pull-requests: write
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
+      REFRESH_SUBJECT: Refresh hashes and Flatpak sources for the new M-Flasher release
     outputs:
-      merged: ${{ steps.merge.outputs.merged }}
+      number: ${{ steps.pr.outputs.number }}
+      branch: ${{ steps.pr.outputs.branch }}
+      sha: ${{ steps.refresh.outputs.sha }}
     steps:
       - name: Find the open Renovate PR
         id: pr
@@ -76,6 +80,16 @@ jobs:
       - uses: cachix/install-nix-action@v31
         if: steps.pr.outputs.number
 
+      # A run that failed after its push left its refresh commit on the branch. It is made anew
+      # below; what remains has to pass the guard.
+      - name: Drop the refresh commit of an earlier run
+        if: steps.pr.outputs.number
+        run: |
+          set -euo pipefail
+          if [ "$(git log -1 --format=%s)" = "$REFRESH_SUBJECT" ]; then
+            git reset --hard HEAD~1
+          fi
+
       - name: PR changes package.nix only
         if: steps.pr.outputs.number
         env:
@@ -88,42 +102,72 @@ jobs:
             exit 1
           fi
 
-      - name: Refresh the hash
+      - name: Refresh the hashes and the Flatpak sources
+        id: refresh
         if: steps.pr.outputs.number
+        env:
+          BRANCH: ${{ steps.pr.outputs.branch }}
         run: |
           set -euo pipefail
           scripts/update-hash.sh
           if ! git diff --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -am "package.nix: refresh hash for the new M-Flasher release"
-            git push
+            git commit -am "$REFRESH_SUBJECT"
+            git push --force-with-lease origin "HEAD:refs/heads/$BRANCH"
           fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+  check:
+    needs: update
+    if: needs.update.outputs.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.update.outputs.sha }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
       - name: Flake checks on the exact commit
-        if: steps.pr.outputs.number
         run: |
           nix flake check --print-build-logs
           nix build
           ./result/bin/m-flasher --help
 
-      - name: Merge
-        id: merge
-        if: steps.pr.outputs.number
+  flatpak:
+    needs: update
+    if: needs.update.outputs.sha
+    permissions:
+      contents: read
+    uses: ./.github/workflows/flatpak.yml
+    with:
+      ref: ${{ needs.update.outputs.sha }}
+
+  merge:
+    needs: [update, check, flatpak]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge the tested commit
         env:
-          PR: ${{ steps.pr.outputs.number }}
-          BRANCH: ${{ steps.pr.outputs.branch }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.update.outputs.number }}
+          BRANCH: ${{ needs.update.outputs.branch }}
+          SHA: ${{ needs.update.outputs.sha }}
         run: |
           set -euo pipefail
-          sha=$(git rev-parse HEAD)
-          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "Checks pass on ${sha::7}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Auto-merging."
-          gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --rebase --match-head-commit "$sha"
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "Checks pass on ${SHA::7}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Auto-merging."
+          gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --rebase --match-head-commit "$SHA"
           gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
-          echo "merged=true" >> "$GITHUB_OUTPUT"
 
   release:
-    needs: update-and-merge
-    if: needs.update-and-merge.outputs.merged == 'true'
+    needs: merge
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
