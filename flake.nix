@@ -13,6 +13,12 @@
       packages.${system} = rec {
         m-flasher = pkgs.callPackage ./package.nix { };
         default = m-flasher;
+        # Single-file bundle: result/m-flasher-x86_64.flatpak
+        flatpak = pkgs.callPackage ./flatpak.nix {
+          inherit m-flasher;
+          # The source has no date: this repo's last commit.
+          timestamp = self.lastModified;
+        };
       };
 
       overlays.default = final: _prev: { m-flasher = final.callPackage ./package.nix { }; };
@@ -50,30 +56,35 @@
               touch $out
             '';
 
-        # flatpak/sources.json is what sources.nix generates for the version in package.nix.
-        # The commit and its date are not derivable from `src`; flatpak-builder checks that
-        # the commit is the tag's.
-        flatpak-sources =
+        # The bundle builds, and its binary fits the Flatpak runtime: loader, libraries and symbol
+        # versions. (Store references already fail the build of `app`.)
+        flatpak-runtime =
           let
-            inherit (self.packages.${system}.m-flasher) src version;
-            committed = builtins.fromJSON (builtins.readFile ./flatpak/sources.json);
-            timestamp = builtins.match ".* timestamp=\"([0-9]+)\".*" (builtins.elemAt committed 1).contents;
-            expected = import ./flatpak/sources.nix {
-              inherit version;
-              rev = (builtins.head committed).commit;
-              timestamp = builtins.head timestamp;
-              cargoLock = builtins.readFile "${src}/Cargo.lock";
-            };
+            inherit (self.packages.${system}) flatpak;
           in
-          pkgs.runCommand "m-flasher-flatpak-sources" { } (
-            if committed == expected then
-              "touch $out"
-            else
-              ''
-                echo "flatpak/sources.json does not match package.nix ${version}: run scripts/update-hash.sh"
-                exit 1
-              ''
-          );
+          pkgs.runCommand "m-flasher-flatpak-runtime"
+            {
+              nativeBuildInputs = [
+                pkgs.binutils
+                pkgs.patchelf
+              ];
+            }
+            ''
+              test -s ${flatpak}/m-flasher-x86_64.flatpak
+              bin=${flatpak.app}/files/bin/m-flasher
+              [ "$(patchelf --print-interpreter $bin)" = /lib64/ld-linux-x86-64.so.2 ]
+              [ -z "$(patchelf --print-rpath $bin)" ]
+              for lib in $(patchelf --print-needed $bin); do
+                case $lib in
+                  libc.so.6 | libm.so.6 | libgcc_s.so.1) ;;
+                  *) echo "links $lib: is it in the runtime?"; exit 1 ;;
+                esac
+              done
+              newest=$(objdump -p $bin | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+              echo "needs $newest, the runtime has glibc ${flatpak.runtimeGlibc}"
+              printf '%s\n' "$newest" GLIBC_${flatpak.runtimeGlibc} | sort -VC
+              touch $out
+            '';
 
         # The module evaluates and wires the udev rule and the sg module.
         module =

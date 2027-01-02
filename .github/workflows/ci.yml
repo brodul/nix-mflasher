@@ -22,13 +22,13 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@v31
       # package (builds + starts), cli (refuses cleanly without a unit), gui-libraries (RPATH), module (udev rule + sg),
-      # flatpak-sources (sources.json follows package.nix).
+      # flatpak-runtime (the bundle's binary fits the Flatpak runtime).
       - run: nix flake check --print-build-logs
       - run: nix build --print-build-logs
       - name: Binary starts
         run: ./result/bin/m-flasher --help
       - name: Formatting
-        run: nix fmt -- --check flake.nix package.nix module.nix flatpak/sources.nix
+        run: nix fmt -- --check flake.nix package.nix module.nix flatpak.nix
 
   # Builds the bundle, then installs and starts it on a fresh runner.
   flatpak:

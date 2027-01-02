@@ -1,5 +1,5 @@
-# Build the Flatpak bundle and test it on a fresh runner. Called by ci.yml, by renovate.yml
-# (before the merge) and by release.yml (which attaches the artifact to the release).
+# Build the Flatpak bundle with Nix and test it on a fresh runner. Called by ci.yml and by
+# release.yml (which attaches the artifact to the release).
 name: Flatpak
 
 on:
@@ -16,27 +16,21 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - name: Install flatpak-builder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
-      - name: Build the bundle
-        run: scripts/build-flatpak.sh m-flasher-x86_64.flatpak
+      - uses: cachix/install-nix-action@v31
+      - run: nix build .#flatpak --print-build-logs
       - uses: actions/upload-artifact@v7
         with:
           name: flatpak
-          path: m-flasher-x86_64.flatpak
+          path: result/m-flasher-x86_64.flatpak
           if-no-files-found: error
-          # renovate.yml calls this twice in one run: for the PR, then for the release.
-          overwrite: true
 
-  # A separate runner, so that nothing left over from the build (SDK, runtime) can help.
+  # A separate runner without Nix, so that no /nix/store can help.
   install:
     needs: build
     runs-on: ubuntu-latest

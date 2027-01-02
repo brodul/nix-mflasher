@@ -63,8 +63,8 @@ keep backups and firmware packages for the command line in `~/Documents/M-Flashe
 "Save full backup" belongs there too: it writes a `.json` next to the `.bin`, and elsewhere the
 sandbox only gets access to the one file you picked.
 
-Build it yourself with `scripts/build-flatpak.sh` (needs `flatpak` and `flatpak-builder`; on NixOS
-`nix shell nixpkgs#flatpak-builder nixpkgs#appstream nixpkgs#git -c scripts/build-flatpak.sh`).
+The bundle is the Nix-built binary, retargeted to that runtime (`flatpak.nix`). Build it yourself with
+`nix build .#flatpak`, which makes `result/m-flasher-x86_64.flatpak`.
 
 ## CI
 
@@ -74,9 +74,10 @@ Build it yourself with `scripts/build-flatpak.sh` (needs `flatpak` and `flatpak-
 - `gui-libraries`: the Wayland/X11/GL/xkbcommon/dbus libraries are in the RPATH (without them the window fails with "The wayland library could not be loaded").
 - `module`: the NixOS module evaluates, ships the udev rule and loads `sg`.
 - `cli`: with no unit attached the CLI refuses cleanly (usage error, `SG_IO failed`) instead of crashing.
-- `flatpak-sources`: `flatpak/sources.json` matches the version in `package.nix`.
+- `flatpak-runtime`: the Flatpak bundle builds, and its binary needs no library or glibc version that the
+  Flatpak runtime lacks.
 
-`flatpak.yml` builds the Flatpak bundle, then installs it on a fresh `ubuntu-latest` runner and runs
+`flatpak.yml` builds the Flatpak bundle with Nix, then installs it on a fresh `ubuntu-latest` runner and runs
 `m-flasher --help`.
 
 Talking to a real unit is not tested in CI.
@@ -84,13 +85,13 @@ Talking to a real unit is not tested in CI.
 ## Upstream updates and releases
 
 - `renovate.yml` (daily) runs Renovate, which opens a PR bumping `version` in `package.nix` when
-  jvitkauskas/m-flasher publishes a release. The same workflow then refreshes the
-  hashes and the Flatpak sources (`scripts/update-hash.sh`), runs the flake checks and the Flatpak test
-  on that commit, merges it and calls `release.yml`.
+  jvitkauskas/m-flasher publishes a release. The same workflow then refreshes the hash
+  (`scripts/update-hash.sh`), runs the flake checks and the Flatpak test on that commit, merges it and
+  calls `release.yml`.
   Set a `RENOVATE_TOKEN` secret (fine-grained PAT) if you want CI to run on the PR as well.
 - `release.yml` tags and publishes a GitHub release `vX.Y.Z` for the packaged upstream version
   if it has none yet, and attaches the Flatpak bundle if it is missing. Pin a version with `github:brodul/nix-mflasher/v0.12.1`.
 
 ## Manual update
 
-Bump `version` in `package.nix`, run `scripts/update-hash.sh` (source hash, `cargoHash` and `flatpak/sources.json`).
+Bump `version` in `package.nix`, run `scripts/update-hash.sh` (source hash + `cargoHash`).
