@@ -45,10 +45,10 @@ rustPlatform.buildRustPackage (finalAttrs: {
     owner = "jvitkauskas";
     repo = "m-flasher";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-DzPzSu91SlT5IQd3i98uNXjPIEcrLBM19ItKQzFiFYo=";
+    hash = "sha256-hXFqh9OKWQ5jd+e9kI7ueGagIZv9VJ+x+OwTM67gv2I=";
   };
 
-  cargoHash = "sha256-sRdt+NQdH3KI/OTFePSdCWfhngh7Oys2CdFoMzcSB00=";
+  cargoHash = "sha256-1s80ZGietzHDv+NrQdSdYPzg9QWETyeoVwDHcvuLtlk=";
 
   nativeBuildInputs = [ pkg-config ];
 
